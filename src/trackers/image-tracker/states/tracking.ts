@@ -327,9 +327,11 @@ export class ImageTrackerTrackingState extends ImageTrackerState
             const baseAlpha = Math.max(0, Math.min(1, TRACK_FILTER_ALPHA));
             let effectiveAlpha = 1 - Math.pow(1 - baseAlpha, fpsMultiplier);
 
-            // Use the inlier ratio as a quality hint: lower quality => stronger smoothing
+            // Use the inlier ratio as a quality hint: lower quality => stronger smoothing.
+            // Wider range than before so that noisy frames (typical at tilted angles) are
+            // aggressively smoothed instead of being propagated.
             const score = Math.max(0, Math.min(1, this._lastWarpScore || 0));
-            const qualityScale = 0.25 + 0.75 * score; // [0.25, 1]
+            const qualityScale = 0.1 + 0.9 * score; // [0.1, 1]
             effectiveAlpha *= qualityScale;
 
             // If we had recent misses (tolerated), smooth a bit more on reacquisition
@@ -351,22 +353,19 @@ export class ImageTrackerTrackingState extends ImageTrackerState
             this._warpHomography.setToSync(warpMotion.times(this._warpHomography));
             //return this._warpHomography;
 
-            // extrapolate to compensante a bit the delay introduced by the
-            // previous filter
-            
-            // Adaptive extrapolation: extrapolation amplifies noise, so we fade it out when the tracking quality drops.
+            // extrapolate to compensate a bit the delay introduced by the previous filter.
+            // Extrapolation amplifies noise, so fade it out when tracking quality drops:
+            // at score=1 we use TRACK_EXTRAPOLATION_ALPHA (full lookahead), at score=0 we
+            // collapse to 1 (no extrapolation, equal to the filtered pose).
             const score = Math.max(0, Math.min(1, (this._lastWarpScore || 0))) * (this._lostCounter > 0 ? 0.5 : 1);
             const extrapAlpha = 1 + (TRACK_EXTRAPOLATION_ALPHA - 1) * score;
-            const extrapBeta = TRACK_EXTRAPOLATION_BETA; // keep beta stable for now
+            const extrapBeta = TRACK_EXTRAPOLATION_BETA;
 
             return ImageTrackerUtils.interpolateHomographies(
                 this._prevHomography,
                 this._warpHomography,
-                TRACK_EXTRAPOLATION_ALPHA,
-                TRACK_EXTRAPOLATION_BETA,                
                 extrapAlpha,
                 extrapBeta,
-                //2.5,0.1
             )
 
             /*
@@ -617,10 +616,12 @@ export class ImageTrackerTrackingState extends ImageTrackerState
 
         return ImageTrackerUtils.find6DoFHomographyNDC(K, points, {
             reprojectionError: TRACK_RANSAC_REPROJECTIONERROR_NDC,
-            numberOfHypotheses: 100,
-            //mask: undefined // score is not needed
+            numberOfHypotheses: 400,
         })
         .then(([ warp, score ]) => {
+
+            // propagate tracking quality to downstream filters (was previously dead)
+            this._lastWarpScore = score;
 
             const scale = TRACK_RECTIFIED_SCALE;
             const aspectRatio = ImageTrackerUtils.bestFitAspectRatioNDC(this.screenSize, this._referenceImage!);

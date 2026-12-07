@@ -431,8 +431,11 @@ export class CameraModel
         const h1norm = Math.sqrt(h1norm2);
         const h2norm = Math.sqrt(h2norm2);
         //const hnorm = (h1norm + h2norm) / 2;
-        //const hnorm = Math.sqrt(h1norm * h2norm);
-        const hnorm = Math.max(h1norm, h2norm); // this seems to work. why?
+        //const hnorm = Math.max(h1norm, h2norm);
+        // geometric mean is less biased than max() when h1norm and h2norm diverge
+        // (i.e., at strong tilts). max() introduced frame-to-frame jitter because
+        // which column dominates flips with noise.
+        const hnorm = Math.sqrt(h1norm * h2norm);
 
         // we expect h1norm to be approximately h2norm, but sometimes there is a lot of noise
         // if h1norm is not approximately h2norm, it means that the first two columns of
@@ -868,13 +871,25 @@ export class CameraModel
         // it won't be a perfect equality due to noise in the homography.
         // remark: composition of homographies
         const residual = Speedy.Matrix(normalizedHomography);
+        let prevDev = Number.POSITIVE_INFINITY;
         for(let k = 0; k < POSE_REFINEMENT_ITERATIONS; k++) {
-            // incrementally improve the partial pose
-            const rt = this._estimatePartialPose(residual); // rt should converge to the identity matrix
+            // incrementally improve the partial pose; rt should converge to identity
+            const rt = this._estimatePartialPose(residual);
+
+            // measure how far rt is from identity (L1 of rt - I)
+            const rtd = rt.read();
+            const dev = Math.abs(rtd[0]-1) + Math.abs(rtd[1])   + Math.abs(rtd[2])
+                      + Math.abs(rtd[3])   + Math.abs(rtd[4]-1) + Math.abs(rtd[5])
+                      + Math.abs(rtd[6])   + Math.abs(rtd[7])   + Math.abs(rtd[8]-1);
+
             partialPose.setToSync(rt.times(partialPose));
             residual.setToSync(residual.times(rt.inverse()));
-            //console.log("rt",rt.toString());
-            //console.log("residual",residual.toString());
+
+            // converged, or the iteration is no longer improving (ill-conditioned homography
+            // at strong tilt): stop before it starts diverging and adding jitter
+            if(dev < 1e-4 || dev > prevDev)
+                break;
+            prevDev = dev;
         }
         //console.log('-----------');
 

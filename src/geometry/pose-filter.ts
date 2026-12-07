@@ -70,9 +70,11 @@ const D_CUTOFF_R = 1.0;
 /** Extra smoothing factor for Z translation (Z is usually the noisiest axis) */
 const Z_SMOOTHING_FACTOR = 0.70;
 
-/** Outlier gating (applied only when tracking quality is low) */
-const LOW_QUALITY_THRESHOLD = 0.35;
-const MAX_ANGLE_JUMP_DEG_LOWQ = 45;
+/** Outlier gating (applied when tracking quality is low). Thresholds are intentionally
+ *  stricter than before: at tilted angles a single bad sample is usually just one of the two
+ *  (rotation OR translation) — gating on AND let most of them through. */
+const LOW_QUALITY_THRESHOLD = 0.5;
+const MAX_ANGLE_JUMP_DEG_LOWQ = 25;
 const MAX_TRANSLATION_JUMP_RELZ_LOWQ = 0.60; // relative to |z|
 const MAX_TRANSLATION_JUMP_ABS_LOWQ = 0.35;  // absolute (marker-size units-ish)
 
@@ -297,7 +299,7 @@ export class PoseFilter
             const maxJump = Math.max(MAX_TRANSLATION_JUMP_ABS_LOWQ, MAX_TRANSLATION_JUMP_RELZ_LOWQ * z);
             const maxAngle = MAX_ANGLE_JUMP_DEG_LOWQ * Math.PI / 180.0;
 
-            if(translationJump > maxJump && angleJump > maxAngle) {
+            if(translationJump > maxJump || angleJump > maxAngle) {
                 // keep previous state; don't contaminate the filter
                 return false;
             }

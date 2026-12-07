@@ -113,8 +113,10 @@ export const PRE_TRACK_FILTER_BETA = 1;
 /** Maximum number of iterations in Pre-tracking B */
 export const PRE_TRACK_MAX_ITERATIONS = 8; //6; // the less the interpolation factor, the more iterations are needed
 
-/** Minimum acceptable number of matched keypoints when in the tracking state */
-export const TRACK_MIN_MATCHES = 4;//10; //20;
+/** Minimum acceptable number of matched keypoints when in the tracking state.
+ *  4 is the mathematical minimum for planar PnP; in practice any outlier among those 4
+ *  gives a very noisy pose, so we require a small safety margin. */
+export const TRACK_MIN_MATCHES = 10;
 
 /** Maximum number of keypoints to be analyzed in the tracking state */
 export const TRACK_MAX_KEYPOINTS = 200; //400; // <-- impacts performance!
@@ -158,8 +160,8 @@ export const TRACK_FILTER_ALPHA = 0.3; //0.4;
 /** Interpolation filter: correction strength for noisy corners */
 export const TRACK_FILTER_BETA = 1;
 
-/** Extrapolation filter: extrapolation factor */
-export const TRACK_EXTRAPOLATION_ALPHA = 1.5; // 12+ = follows faster, but looks unstable (jitter)
+/** Extrapolation filter: extrapolation factor (values >1 extrapolate, amplify jitter) */
+export const TRACK_EXTRAPOLATION_ALPHA = 1.15;
 
 /** Extrapolation filter: correction strength for noisy corners */
 export const TRACK_EXTRAPOLATION_BETA = 1.1;
